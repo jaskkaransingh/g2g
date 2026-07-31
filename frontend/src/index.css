@@ -1,0 +1,354 @@
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.cdnfonts.com/css/yona');
+@import "tailwindcss";
+
+@theme {
+  /* ── Legacy tokens (kept intact for Landing + Auth pages) ── */
+  --color-primary-bg: #0A0F1F;
+  --color-secondary-bg: #111827;
+  --color-surface: #1E293B;
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #94A3B8;
+  --color-accent-indigo: #4F46E5;
+  --color-accent-violet: #7C3AED;
+  --color-accent-blue: #3B82F6;
+
+  --color-background: var(--color-primary-bg);
+  --color-foreground: var(--color-text-primary);
+
+  /* ── Career Intelligence Workspace (Deep Carbon & Warm Amber Dark Theme) ── */
+  --color-ink: #0C0D0E;       /* Deep Obsidian Carbon (#0C0D0E) */
+  --color-panel: #141619;     /* Brushed Dark Titanium (#141619) */
+  --color-panel-2: #1C1F23;   /* Elevated Dark Titanium */
+  --color-line: #23272B;      /* Machined Hairline Border (#23272B) */
+  --color-line-2: #32383E;    /* Focused Machined Border */
+  --color-fg: #F3F4F6;        /* Crisp Engineering White (#F3F4F6) */
+  --color-muted: #9CA3AF;     /* Refined Silver Graphite (#9CA3AF) */
+  --color-faint: #6B7280;     /* Tertiary Silver */
+  --color-brand: #E5A93C;     /* Warm Amber Accent (#E5A93C) */
+  --color-brand-2: #F2B84B;   /* Luminous Amber Hover */
+  --color-brand-3: #E5A93C;   /* Studio Amber */
+  --color-terracotta: #F87171; /* Crimson Signal */
+  --color-ochre: #E5A93C;     /* Amber Ochre */
+  --color-emerald: #10B981;   /* Live Signal Green (#10B981) */
+  --color-positive: #10B981;  /* Verified Signal */
+  --color-warning: #E5A93C;   /* Amber Notice */
+  --color-danger: #F87171;    /* Alert Crimson */
+}
+
+@layer base {
+  :root {
+    --background: var(--color-primary-bg);
+    --foreground: var(--color-text-primary);
+    color-scheme: dark;
+  }
+}
+
+html,
+body {
+  background-color: var(--color-ink);
+  color: var(--color-fg);
+  font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@layer utilities {
+  /* ── Legacy utilities (kept for Landing + Auth) ── */
+  .glass-panel {
+    @apply bg-white/[0.03] backdrop-blur-xl border border-white/[0.05] transition-all duration-700 ease-out;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  .glass-panel:hover {
+    @apply border-white/[0.1] bg-white/[0.05];
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  }
+
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-white to-white/60;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Refined-dark component primitives — flat, professional,
+   single indigo accent. Used across all dashboard/app pages.
+   ───────────────────────────────────────────────────────────── */
+
+/* Surface / card */
+.panel {
+  background-color: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem; /* 14px */
+}
+
+.panel-hover {
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.panel-hover:hover {
+  border-color: var(--color-line-2);
+  background-color: var(--color-panel-2);
+}
+
+.panel-inset {
+  background-color: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--color-line);
+  border-radius: 0.625rem;
+}
+
+/* Divider */
+.hairline {
+  border-color: var(--color-line);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.625rem 1rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.btn:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.btn-primary {
+  background-color: var(--color-brand);
+  color: #0C0D0E;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.btn-primary:hover {
+  background-color: var(--color-brand-2);
+}
+
+.btn-secondary {
+  background-color: var(--color-panel-2);
+  color: var(--color-fg);
+  border: 1px solid var(--color-line);
+}
+.btn-secondary:hover {
+  border-color: var(--color-line-2);
+  background-color: #23282E;
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--color-muted);
+  border: 1px solid transparent;
+}
+.btn-ghost:hover {
+  color: var(--color-fg);
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.btn-danger {
+  background-color: rgba(248, 113, 113, 0.12);
+  color: var(--color-danger);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+}
+.btn-danger:hover {
+  background-color: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* Chips / badges / pills */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  background-color: var(--color-panel-2);
+  border: 1px solid var(--color-line);
+  color: var(--color-muted);
+}
+.chip-brand {
+  background-color: rgba(229, 169, 60, 0.12);
+  border-color: rgba(229, 169, 60, 0.3);
+  color: var(--color-brand);
+}
+
+/* Form fields */
+.field {
+  width: 100%;
+  background-color: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 0.625rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--color-fg);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder {
+  color: var(--color-faint);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px rgba(229, 169, 60, 0.18);
+}
+
+/* Typography helpers */
+.page-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-fg);
+}
+.section-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-fg);
+}
+.text-muted {
+  color: var(--color-muted);
+}
+
+/* Scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--color-line-2);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #3a4354;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-line-2);
+  border-radius: 999px;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Deep Carbon & Warm Amber Studio Primitives
+   ───────────────────────────────────────────────────────────── */
+
+.academy-card {
+  background: #141619;
+  border: 1px solid #23272B;
+  border-radius: 0.875rem;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  color: #F3F4F6;
+}
+.academy-card:hover {
+  border-color: #E5A93C;
+  background: #1C1F23;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+.academy-card-featured {
+  background: linear-gradient(135deg, #1C1F23 0%, #141619 75%);
+  border: 1px solid #E5A93C;
+  border-radius: 0.875rem;
+  box-shadow: 0 8px 30px rgba(229, 169, 60, 0.12);
+  color: #F3F4F6;
+}
+
+.xp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(229, 169, 60, 0.12);
+  border: 1px solid rgba(229, 169, 60, 0.3);
+  color: #E5A93C;
+}
+
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(229, 169, 60, 0.12);
+  border: 1px solid rgba(229, 169, 60, 0.3);
+  color: #E5A93C;
+}
+
+.level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #10B981;
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background-color: #23272B;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #E5A93C;
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.quest-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background: #141619;
+  border: 1px solid #23272B;
+  color: #F3F4F6;
+  transition: all 0.2s ease;
+}
+.quest-card:hover {
+  background: #1C1F23;
+  border-color: #E5A93C;
+}
+
+/* Deep Carbon Background */
+.studio-bg {
+  background-color: #0C0D0E;
+  background-image: radial-gradient(circle at 50% 0%, rgba(229, 169, 60, 0.05) 0%, transparent 60%);
+  background-attachment: fixed;
+}
+
