@@ -87,6 +87,105 @@ async def ask_question(request: AskRequest):
 async def health_check():
     return {"status": "healthy"}
 
+import tempfile
+import asyncio
+
+class PistonFile(BaseModel):
+    name: str
+    content: str
+
+class PistonExecuteRequest(BaseModel):
+    language: str
+    version: str
+    files: list[PistonFile]
+
+@app.post("/api/piston/execute")
+async def execute_code(request: PistonExecuteRequest):
+    # This is a local mock of the Piston API since the public API is now whitelist-only.
+    lang = request.language
+    if not request.files:
+        raise HTTPException(status_code=400, detail="No files provided")
+    code = request.files[0].content
+    
+    run_result = {"stdout": "", "stderr": "", "code": 0, "output": ""}
+    compile_result = None
+    
+    with tempfile.TemporaryDirectory() as temp_dir:
+        file_path = os.path.join(temp_dir, request.files[0].name)
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(code)
+            
+        import sys
+        import shutil
+        cmd = []
+        if lang == "python":
+            cmd = [sys.executable, file_path]
+        elif lang == "javascript":
+            node_path = shutil.which("node") or "node"
+            cmd = [node_path, file_path]
+        elif lang == "java":
+            javac_path = shutil.which("javac") or "javac"
+            compile_cmd = [javac_path, file_path]
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *compile_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=temp_dir
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=5.0)
+                if proc.returncode != 0:
+                    compile_result = {"code": proc.returncode, "output": stderr.decode('utf-8'), "stderr": stderr.decode('utf-8')}
+                    return {"language": lang, "version": request.version, "compile": compile_result, "run": run_result}
+            except Exception as e:
+                compile_result = {"code": 1, "output": str(e), "stderr": str(e)}
+                return {"language": lang, "version": request.version, "compile": compile_result, "run": run_result}
+            cmd = [shutil.which("java") or "java", request.files[0].name.replace(".java", "")]
+        elif lang == "c++":
+            out_file = os.path.join(temp_dir, "a.exe" if os.name == "nt" else "a.out")
+            gpp_path = shutil.which("g++") or "g++"
+            compile_cmd = [gpp_path, file_path, "-o", out_file]
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *compile_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=temp_dir
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=5.0)
+                if proc.returncode != 0:
+                    compile_result = {"code": proc.returncode, "output": stderr.decode('utf-8'), "stderr": stderr.decode('utf-8')}
+                    return {"language": lang, "version": request.version, "compile": compile_result, "run": run_result}
+            except Exception as e:
+                compile_result = {"code": 1, "output": str(e), "stderr": str(e)}
+                return {"language": lang, "version": request.version, "compile": compile_result, "run": run_result}
+            cmd = [out_file]
+        else:
+            node_path = shutil.which("node") or "node"
+            cmd = [node_path, file_path] # default to node
+            
+        if cmd:
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=temp_dir
+                )
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=5.0)
+                
+                run_result["stdout"] = stdout.decode('utf-8')
+                run_result["stderr"] = stderr.decode('utf-8')
+                run_result["code"] = proc.returncode
+                run_result["output"] = run_result["stdout"] + run_result["stderr"]
+            except asyncio.TimeoutError:
+                proc.kill()
+                run_result["stderr"] = "Execution timed out (5s limit)"
+                run_result["code"] = 124
+            except Exception as e:
+                run_result["stderr"] = str(e)
+                run_result["code"] = 1
+                
+    return {
+        "language": lang,
+        "version": request.version,
+        "run": run_result
+    }
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8002)

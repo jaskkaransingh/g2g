@@ -6,7 +6,7 @@ import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid,
 } from 'recharts';
 import {
-    Activity, Target, Zap, Award, AlertTriangle,
+    Activity, Target, Zap, AlertTriangle,
     CheckCircle2, ArrowRight, LayoutDashboard, Code, Wrench, Heart,
 } from 'lucide-react';
 import { GlassCard } from '../components/ui/GlassCard';
@@ -100,9 +100,9 @@ export const ResumeResults: React.FC = () => {
 
     const statCards = [
         { label: 'ATS Score', value: `${atsScore}%`, icon: Activity, desc: atsScore >= 70 ? 'Pass threshold' : 'Needs improvement' },
-        { label: 'Market Match', value: `${marketRelevance}%`, icon: Target, desc: 'Industry relevance' },
-        { label: 'Experience Level', value: metrics.experienceLevel || 'N/A', icon: Zap, desc: 'Current tier' },
-        { label: 'Total Skills', value: totalSkills.toString(), icon: Award, desc: 'Detected from resume' },
+        { label: 'Keyword Match', value: `${metrics.keywordMatch || 0}%`, icon: Target, desc: 'Target skills found' },
+        { label: 'Impact Score', value: `${metrics.impactScore || 0}%`, icon: Zap, desc: 'Experience relevance' },
+        { label: 'Formatting', value: `${metrics.formattingScore || 0}%`, icon: LayoutDashboard, desc: 'Structure & readability' },
     ];
 
     return (

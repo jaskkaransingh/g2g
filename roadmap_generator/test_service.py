@@ -1,8 +1,12 @@
 import random
+import os
+import urllib.request
+import json
 from langchain_groq import ChatGroq
 from json_utils import extract_json
 
-llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0.7, max_tokens=8000)
+# Free-tier Groq limit: 6000 TPM — keep well under with max_tokens=2048
+llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0.7, max_tokens=2048)
 
 def shuffle_questions(questions: list) -> list:
     shuffled = []
@@ -123,55 +127,75 @@ def generate_fallback_test_questions(topic: str) -> dict:
     ]
     return {"questions": shuffle_questions(questions)}
 
-
 def generate_test_questions(topic: str) -> dict:
     """
-    Generates 10 MCQ questions on the given topic using Groq.
-    Returns: { "questions": [{ "question", "options": ["A..","B..","C..","D.."], "correct_answer": "A.." }] }
+    Generates 10 MCQ questions on the given topic using Groq + optional Tavily context.
+    Falls back to the built-in question bank if any remote call fails.
+    Returns: { "questions": [{ "question", "options": [...], "correct_answer": "..." }] }
     """
+    # ── Step 1: Try to get a small web-search snippet for freshness ──────────
+    web_context = ""
+    tavily_key = os.getenv("TAVILY_API_KEY")
+    if tavily_key:
+        try:
+            url = "https://api.tavily.com/search"
+            payload = json.dumps({
+                "api_key": tavily_key,
+                "query": f"{topic} advanced concepts interview questions",
+                "max_results": 2,
+                "include_answer": False
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                url, data=payload, headers={"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(req, timeout=5) as response:
+                res_data = json.loads(response.read().decode())
+                results = res_data.get("results", [])
+                # Trim each snippet to 300 chars to stay well within token budget
+                for i, r in enumerate(results[:2]):
+                    snippet = (r.get("content") or "")[:300]
+                    web_context += f"[Source {i+1}]: {r.get('title', '')}\n{snippet}\n\n"
+        except Exception as e:
+            print(f"Tavily search skipped (non-fatal): {e}")
+            web_context = ""
+
+    # ── Step 2: Build a compact prompt ───────────────────────────────────────
+    lang_keywords = [
+        "python", "javascript", "typescript", "c++", "java", "c#",
+        "go", "rust", "ruby", "php", "sql", "swift", "kotlin", "react", "node"
+    ]
+    is_lang = any(kw in (topic or "").lower() for kw in lang_keywords)
+
+    coding_guidelines = ""
+    if is_lang:
+        coding_guidelines = (
+            "\nAt least 3 questions MUST be code-output prediction questions "
+            "with a short snippet in a markdown code block."
+        )
+
+    seed_val = random.randint(100000, 999999)
+    context_block = f"\nWeb context (optional reference):\n{web_context}" if web_context else ""
+
+    prompt = f"""You are an expert technical interviewer. Generate exactly 10 unique MCQ questions on: "{topic}" (seed #{seed_val}).{context_block}{coding_guidelines}
+
+Rules:
+1. Practical, real-world questions — vary difficulty (3 easy, 4 medium, 3 hard).
+2. Each question has exactly 4 options (full answer text, not A/B/C/D).
+3. "correct_answer" must be the EXACT text of one of the options.
+4. Return ONLY raw JSON — no markdown fences, no explanation.
+
+Format:
+{{"questions":[{{"question":"...","options":["...","...","...","..."],"correct_answer":"..."}}]}}"""
+
+    # ── Step 3: Call LLM, fall back to built-ins if anything goes wrong ───────
     try:
-        lang_keywords = ["python", "javascript", "typescript", "c++", "java", "c#", "go", "rust", "ruby", "php", "sql", "swift", "kotlin", "c language", "react", "node"]
-        is_lang = any(kw in (topic or "").lower() for kw in lang_keywords)
-        
-        coding_guidelines = ""
-        if is_lang:
-            coding_guidelines = """
-CRITICAL LANGUAGE REQUIREMENT:
-At least 5 of the 10 questions MUST be CODING OUTPUT PREDICTION questions containing short code snippets formatted in markdown code blocks.
-Example format:
-"What is the output of the following snippet?\\n```python\\nx = [1, 2, 3]\\nprint(x[::-1])\\n```"
-Options should list possible outputs or syntax errors."""
-
-        seed_val = random.randint(100000, 999999)
-        prompt = f"""You are an expert technical interviewer and educator.
-
-Generate a FRESH, UNIQUE set of exactly 10 multiple-choice quiz questions to test a user's knowledge on: "{topic}" (Unique Test Seed #{seed_val}).
-{coding_guidelines}
-
-RULES:
-1. Questions must test practical, real-world understanding — not trivia. Every test generation must have different questions.
-2. Each question has exactly 4 options labelled as the full answer text (not "A", "B", etc.).
-3. The "correct_answer" field must be the EXACT text of the correct option (copy it verbatim).
-4. Vary difficulty: 3 easy, 4 medium, 3 hard questions.
-5. Return ONLY raw JSON. No markdown, no explanation, no extra text.
-
-FORMAT:
-{{
-  "questions": [
-    {{
-      "question": "What does...",
-      "options": ["First option text", "Second option text", "Third option text", "Fourth option text"],
-      "correct_answer": "First option text"
-    }}
-  ]
-}}"""
-
         response = llm.invoke(prompt)
         data = extract_json(response.content)
         qs = data.get("questions", []) if isinstance(data, dict) else []
-        if len(qs) > 0:
+        if len(qs) >= 5:
             return {"questions": shuffle_questions(qs)}
-        return generate_fallback_test_questions(topic)
+        print("LLM returned too few questions — using fallback bank.")
     except Exception as e:
-        print(f"Generate test questions LLM error: {e}. Using fallback.")
-        return generate_fallback_test_questions(topic)
+        print(f"LLM question generation failed (non-fatal): {e}")
+
+    return generate_fallback_test_questions(topic)

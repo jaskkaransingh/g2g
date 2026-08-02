@@ -6,8 +6,38 @@ import {
     Code2,
     TrendingUp, TrendingDown, Minus, Loader2,
     Award, Target, Zap, Mail, User,
-    CheckCircle2, Briefcase, GraduationCap, Upload, Sparkles, ShieldCheck
+    CheckCircle2, Briefcase, GraduationCap, Upload, Sparkles, ShieldCheck,
+    FileText, Download, Copy, ExternalLink, CheckCheck
 } from 'lucide-react';
+import { generateLatexResume } from '../utils/latexGenerator';
+
+// ── Open Overleaf with LaTeX content via JS POST ──────────────────────────────
+const openInOverleaf = (latex: string) => {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'https://www.overleaf.com/docs';
+    form.target = '_blank';
+    form.style.display = 'none';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'snip';
+    input.value = latex;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+    document.body.removeChild(form);
+};
+
+// ── Download .tex file ────────────────────────────────────────────────────────
+const downloadLatex = (latex: string, name: string) => {
+    const blob = new Blob([latex], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name.replace(/\s+/g, '_')}_Resume.tex`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
 
 const SkillPill: React.FC<{ name: string; demand?: string }> = ({ name, demand }) => (
     <div className="chip !text-xs !py-1 !px-3 font-semibold">
@@ -49,6 +79,7 @@ export const Profile: React.FC = () => {
         user?.careerProfile ? { careerProfile: user.careerProfile } : null
     );
     const [loading, setLoading] = useState(false);
+    const [copied, setCopied] = useState(false);
 
     useEffect(() => {
         if (user?.careerProfile) {
@@ -79,6 +110,18 @@ export const Profile: React.FC = () => {
 
     const totalSkills = allSkills.length;
 
+    const latexContent = generateLatexResume(user, cp);
+
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(latexContent);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // fallback
+        }
+    };
+
     return (
         <div className="space-y-8 w-full">
             {/* HERO ACADEMIC TRANSCRIPT HEADER */}
@@ -95,14 +138,93 @@ export const Profile: React.FC = () => {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => navigate('/resume/upload')}
-                        className="btn btn-primary text-xs font-bold py-3 px-5"
-                    >
-                        <Upload size={15} /> Upload / Re-analyze Resume
-                    </button>
+                <button
+                    onClick={() => navigate('/resume/upload')}
+                    className="btn btn-primary text-xs font-bold py-3 px-5"
+                >
+                    <Upload size={15} /> Upload / Re-analyze Resume
+                </button>
+            </div>
+
+            {/* ── RESUME GENERATOR PANEL (always visible) ─────────────────── */}
+            <div className="academy-card p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-brand/15 border border-brand/30 flex items-center justify-center text-brand-3">
+                            <FileText size={18} />
+                        </div>
+                        <div>
+                            <h2 className="text-base font-bold text-fg">Resume Generator</h2>
+                            <p className="text-xs text-muted mt-0.5">
+                                {data?.careerProfile
+                                    ? 'LaTeX resume generated from your profile — export or edit directly in Overleaf.'
+                                    : 'Upload your resume first to auto-generate a polished LaTeX version.'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {data?.careerProfile ? (
+                            <>
+                                <button
+                                    onClick={handleCopy}
+                                    className="btn btn-secondary text-xs font-semibold gap-2"
+                                    title="Copy LaTeX source"
+                                >
+                                    {copied ? <CheckCheck size={14} className="text-positive" /> : <Copy size={14} />}
+                                    {copied ? 'Copied!' : 'Copy LaTeX'}
+                                </button>
+                                <button
+                                    onClick={() => downloadLatex(latexContent, user?.name || 'Resume')}
+                                    className="btn btn-secondary text-xs font-semibold gap-2"
+                                    title="Download as .tex file"
+                                >
+                                    <Download size={14} /> Download .tex
+                                </button>
+                                <button
+                                    onClick={() => openInOverleaf(latexContent)}
+                                    className="btn btn-primary text-xs font-semibold gap-2"
+                                    title="Open in Overleaf"
+                                >
+                                    <ExternalLink size={14} /> Open in Overleaf
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                onClick={() => navigate('/resume/upload')}
+                                className="btn btn-primary text-xs font-semibold gap-2"
+                            >
+                                <Upload size={14} /> Upload Resume to Generate
+                            </button>
+                        )}
+                    </div>
                 </div>
+
+                {data?.careerProfile ? (
+                    <div className="rounded-xl bg-ink border border-line overflow-hidden">
+                        <div className="flex items-center justify-between px-4 py-2 border-b border-line bg-panel-2">
+                            <span className="text-xs text-faint font-mono">{user?.name?.replace(/\s+/g, '_') || 'Resume'}.tex</span>
+                            <span className="text-[10px] text-faint uppercase tracking-widest font-semibold">LaTeX · moderncv</span>
+                        </div>
+                        <pre className="text-xs font-mono text-muted p-4 overflow-x-auto max-h-48 custom-scrollbar leading-relaxed">
+                            {latexContent.slice(0, 800)}{latexContent.length > 800 ? '\n\n  … (download to view full source)' : ''}
+                        </pre>
+                    </div>
+                ) : (
+                    <div className="rounded-xl border-2 border-dashed border-line-2 p-8 flex flex-col items-center gap-3 text-center">
+                        <FileText size={36} className="text-faint" />
+                        <p className="text-sm font-semibold text-muted">No resume data yet</p>
+                        <p className="text-xs text-faint max-w-xs">
+                            Upload and analyze your resume to auto-generate a professional LaTeX resume ready to export to Overleaf.
+                        </p>
+                        <button
+                            onClick={() => navigate('/resume/upload')}
+                            className="btn btn-primary mt-2 text-xs"
+                        >
+                            <Upload size={14} /> Upload Resume
+                        </button>
+                    </div>
+                )}
             </div>
 
             {loading && !data ? (

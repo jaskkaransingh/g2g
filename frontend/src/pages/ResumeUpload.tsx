@@ -1,10 +1,11 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Loader2, CheckCircle2, SkipForward } from 'lucide-react';
+import { Upload, FileText, Loader2, CheckCircle2, SkipForward, CloudUpload, Database } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
-import { ref, update } from 'firebase/database';
-import { rtdb } from '../config/firebase';
+import { ref as dbRef, update } from 'firebase/database';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { rtdb, storage } from '../config/firebase';
 import { analyzeResumePDF } from '../utils/resumeAnalyzer';
 
 export const ResumeUpload: React.FC = () => {
@@ -12,9 +13,11 @@ export const ResumeUpload: React.FC = () => {
     const { user, setResumeProcessed, setCareerProfile } = useAuthStore();
 
     const [resumeFile, setResumeFile] = useState<File | null>(null);
+    const [jobDescription, setJobDescription] = useState<string>('');
     const [isDragging, setIsDragging] = useState(false);
-    const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'done' | 'error'>('idle');
+    const [uploadState, setUploadState] = useState<'idle' | 'storing' | 'analyzing' | 'done' | 'error'>('idle');
     const [uploadError, setUploadError] = useState<string | null>(null);
+    const [storageProgress, setStorageProgress] = useState(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handleFileDrop = (e: React.DragEvent) => {
@@ -29,19 +32,63 @@ export const ResumeUpload: React.FC = () => {
         if (file && file.type === 'application/pdf') setResumeFile(file);
     };
 
+    /** Upload PDF to Firebase Storage and return the public download URL */
+    const uploadToStorage = (file: File, uid: string): Promise<string> => {
+        return new Promise((resolve, reject) => {
+            const timestamp = Date.now();
+            const path = `resumes/${uid}/${timestamp}_${file.name}`;
+            const sRef = storageRef(storage, path);
+            const task = uploadBytesResumable(sRef, file, {
+                contentType: 'application/pdf',
+                customMetadata: { uploadedBy: uid, originalName: file.name },
+            });
+
+            task.on(
+                'state_changed',
+                (snap) => {
+                    const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+                    setStorageProgress(pct);
+                },
+                (err) => reject(err),
+                async () => {
+                    const url = await getDownloadURL(task.snapshot.ref);
+                    resolve(url);
+                },
+            );
+        });
+    };
+
     const handleUpload = async () => {
         if (!resumeFile) return;
-        setUploadState('uploading');
         setUploadError(null);
 
         try {
-            const generatedProfile = await analyzeResumePDF(resumeFile);
+            let downloadURL: string | null = null;
 
+            // ── Step 1: Store PDF in Firebase Storage ──
             if (user?.id) {
-                await update(ref(rtdb, `users/${user.id}`), {
+                setUploadState('storing');
+                downloadURL = await uploadToStorage(resumeFile, user.id);
+            }
+
+            // ── Step 2: Run ATS analysis ──
+            setUploadState('analyzing');
+            const generatedProfile = await analyzeResumePDF(resumeFile, jobDescription);
+
+            // ── Step 3: Persist everything to Realtime Database ──
+            if (user?.id) {
+                const resumeMeta = {
+                    fileName: resumeFile.name,
+                    fileSize: resumeFile.size,
+                    uploadedAt: new Date().toISOString(),
+                    ...(downloadURL ? { downloadURL } : {}),
+                };
+
+                await update(dbRef(rtdb, `users/${user.id}`), {
                     careerProfile: generatedProfile,
                     resumeProcessed: true,
-                    lastResumeUpload: new Date().toISOString()
+                    lastResumeUpload: new Date().toISOString(),
+                    resume: resumeMeta,
                 });
             }
 
@@ -50,13 +97,15 @@ export const ResumeUpload: React.FC = () => {
             setUploadState('done');
             setTimeout(() => navigate('/profile'), 1400);
         } catch (err: any) {
-            console.error('Resume analysis error:', err);
-            setUploadError("Unable to analyze resume PDF. Please try uploading a valid text-based PDF.");
+            console.error('Resume upload/analysis error:', err);
+            setUploadError('Unable to process your resume. Please try uploading a valid text-based PDF.');
             setUploadState('error');
         }
     };
 
     const handleSkip = () => navigate('/dashboard');
+
+    const isBusy = uploadState === 'storing' || uploadState === 'analyzing';
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-ink px-4 py-12">
@@ -91,7 +140,7 @@ export const ResumeUpload: React.FC = () => {
                                 onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
                                 onDragLeave={() => setIsDragging(false)}
                                 onDrop={handleFileDrop}
-                                onClick={() => fileInputRef.current?.click()}
+                                onClick={() => !isBusy && fileInputRef.current?.click()}
                                 className={`cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${isDragging
                                         ? 'border-brand bg-brand/10'
                                         : resumeFile
@@ -122,11 +171,44 @@ export const ResumeUpload: React.FC = () => {
                             </div>
                         )}
 
-                        {/* Uploading State */}
-                        {uploadState === 'uploading' && (
+                        {uploadState !== 'done' && (
+                            <div className="mt-6">
+                                <label className="block text-sm font-medium text-fg mb-2">
+                                    Target Job Description <span className="text-muted">(Optional, for better accuracy)</span>
+                                </label>
+                                <textarea
+                                    value={jobDescription}
+                                    onChange={(e) => setJobDescription(e.target.value)}
+                                    placeholder="Paste the job description here to see how well you match..."
+                                    className="w-full h-24 p-3 bg-panel-2 border border-line-2 rounded-xl text-sm text-fg placeholder:text-muted focus:border-brand focus:ring-1 focus:ring-brand outline-none resize-none"
+                                />
+                            </div>
+                        )}
+
+                        {/* Storing State — upload progress */}
+                        {uploadState === 'storing' && (
+                            <div className="mt-6 flex flex-col items-center gap-3 text-muted">
+                                <CloudUpload size={32} className="text-brand-3 animate-bounce" />
+                                <p className="text-sm font-medium">Saving resume to cloud…</p>
+                                <div className="w-full bg-panel-2 rounded-full h-2 overflow-hidden">
+                                    <div
+                                        className="h-2 rounded-full bg-brand transition-all duration-300"
+                                        style={{ width: `${storageProgress}%` }}
+                                    />
+                                </div>
+                                <p className="text-xs text-faint">{storageProgress}% uploaded</p>
+                            </div>
+                        )}
+
+                        {/* Analyzing State */}
+                        {uploadState === 'analyzing' && (
                             <div className="mt-6 flex flex-col items-center gap-3 text-muted">
                                 <Loader2 size={32} className="animate-spin text-brand-3" />
-                                <p className="text-sm">Analyzing your resume with AI...</p>
+                                <p className="text-sm">Analyzing your resume with AI…</p>
+                                <div className="flex items-center gap-2 mt-1">
+                                    <Database size={13} className="text-positive" />
+                                    <p className="text-xs text-positive">Resume saved to database ✓</p>
+                                </div>
                                 <p className="text-xs text-faint">Extracting skills, ATS score, market gaps — ~15 seconds</p>
                             </div>
                         )}
@@ -153,7 +235,7 @@ export const ResumeUpload: React.FC = () => {
                                 {uploadError}
                                 <div className="flex flex-wrap gap-2 mt-4">
                                     <button
-                                        onClick={() => { setUploadState('idle'); setUploadError(null); }}
+                                        onClick={() => { setUploadState('idle'); setUploadError(null); setStorageProgress(0); }}
                                         className="btn btn-secondary"
                                     >
                                         Try Again
@@ -174,17 +256,20 @@ export const ResumeUpload: React.FC = () => {
                                 <button
                                     onClick={handleSkip}
                                     className="btn btn-ghost"
+                                    disabled={isBusy}
                                 >
                                     <SkipForward size={14} /> Skip for now
                                 </button>
 
                                 <button
                                     onClick={handleUpload}
-                                    disabled={!resumeFile || uploadState === 'uploading'}
+                                    disabled={!resumeFile || isBusy}
                                     className="btn btn-primary"
                                 >
-                                    {uploadState === 'uploading' ? (
-                                        <><Loader2 size={14} className="animate-spin" /> Analyzing...</>
+                                    {uploadState === 'storing' ? (
+                                        <><CloudUpload size={14} className="animate-bounce" /> Saving…</>
+                                    ) : uploadState === 'analyzing' ? (
+                                        <><Loader2 size={14} className="animate-spin" /> Analyzing…</>
                                     ) : (
                                         'Analyze Resume'
                                     )}

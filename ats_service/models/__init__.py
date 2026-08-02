@@ -1,0 +1,1 @@
+"""ATS Service — models package."""

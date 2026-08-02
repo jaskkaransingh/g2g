@@ -54,15 +54,19 @@ export const DashboardLayout: React.FC = () => {
 
     const [searchQuery, setSearchQuery] = useState('');
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(location.pathname.startsWith('/interview'));
+    
+    const isTestActive = location.pathname === '/test' && location.search.includes('active=true');
+    const isInterview = location.pathname.startsWith('/interview');
+    
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(isInterview || isTestActive);
 
     useEffect(() => {
-        if (location.pathname.startsWith('/interview')) {
+        if (isInterview || isTestActive) {
             setSidebarCollapsed(true);
         } else {
             setSidebarCollapsed(false);
         }
-    }, [location.pathname]);
+    }, [location.pathname, location.search, isInterview, isTestActive]);
 
     // Profile Dropdown state
     const [dropOpen, setDropOpen] = useState(false);
@@ -119,7 +123,7 @@ export const DashboardLayout: React.FC = () => {
             <TechShapesBg />
 
             {/* FLOATING EXPAND SIDEBAR BUTTON WHEN COLLAPSED */}
-            {sidebarCollapsed && (
+            {sidebarCollapsed && !isTestActive && (
                 <button
                     onClick={() => setSidebarCollapsed(false)}
                     className="hidden lg:flex fixed top-5 left-5 z-50 items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#141619]/95 backdrop-blur-xl border border-[#23272B] hover:border-[#E5A93C] text-[#F3F4F6] shadow-2xl hover:bg-[#1C1F23] transition-all group"
@@ -131,9 +135,10 @@ export const DashboardLayout: React.FC = () => {
             )}
 
             {/* EYE-CATCHING LEFT ENGINEERING SIDEBAR */}
-            <aside className={`hidden lg:flex fixed inset-y-0 left-0 w-[272px] bg-[#141619]/95 backdrop-blur-xl border-r border-[#23272B] z-50 flex-col justify-between p-5 shadow-2xl select-none transition-transform duration-300 ${
-                sidebarCollapsed ? '-translate-x-full pointer-events-none' : 'translate-x-0'
-            }`}>
+            {!isTestActive && (
+                <aside className={`hidden lg:flex fixed inset-y-0 left-0 w-[272px] bg-[#141619]/95 backdrop-blur-xl border-r border-[#23272B] z-50 flex-col justify-between p-5 shadow-2xl select-none transition-transform duration-300 ${
+                    sidebarCollapsed ? '-translate-x-full pointer-events-none' : 'translate-x-0'
+                }`}>
                     
                     {/* Top Identity & Navigation Canvas */}
                     <div className="space-y-6">
@@ -342,9 +347,11 @@ export const DashboardLayout: React.FC = () => {
                         </div>
                     </div>
                 </aside>
+            )}
 
             {/* MOBILE TOP HEADER BAR (< 1024px screens) */}
-            <header className="lg:hidden sticky top-0 z-40 bg-[#141619]/95 backdrop-blur-xl border-b border-[#23272B] px-4 py-3 flex items-center justify-between">
+            {!isTestActive && (
+                <header className="lg:hidden sticky top-0 z-40 bg-[#141619]/95 backdrop-blur-xl border-b border-[#23272B] px-4 py-3 flex items-center justify-between">
                 <div
                     onClick={() => navigate('/dashboard')}
                     className="flex items-center gap-2.5 cursor-pointer"
@@ -362,6 +369,7 @@ export const DashboardLayout: React.FC = () => {
                     {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
                 </button>
             </header>
+            )}
 
             {/* MOBILE DROPDOWN NAVIGATION */}
             {mobileNavOpen && (
@@ -390,7 +398,7 @@ export const DashboardLayout: React.FC = () => {
 
             {/* MAIN CONTENT CANVAS */}
             <main className={`relative z-10 w-full flex-1 max-w-7xl mx-auto px-4 sm:px-8 py-8 transition-all duration-300 ${
-                sidebarCollapsed ? 'lg:pl-8 max-w-none' : 'lg:pl-[304px]'
+                isTestActive ? 'max-w-none' : sidebarCollapsed ? 'lg:pl-8 max-w-none' : 'lg:pl-[304px]'
             }`}>
                 <PageTransition>
                     <Outlet />

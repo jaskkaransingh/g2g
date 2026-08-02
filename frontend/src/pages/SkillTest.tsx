@@ -6,6 +6,7 @@ import Webcam from 'react-webcam';
 import { useAuthStore } from '../store/useAuthStore';
 import { ref, update } from 'firebase/database';
 import { rtdb } from '../config/firebase';
+import { CodingChallenge } from '../components/features/CodingChallenge';
 
 // ─────────────────────────────────────────────────────────────
 //  SECURITY CLASSES (adapted from proctoring.ts — no Next.js)
@@ -179,6 +180,8 @@ export const SkillTest: React.FC = () => {
     const [score, setScore] = useState(0);
     const [skillAwarded, setSkillAwarded] = useState(false);
     const [awardingSkill, setAwardingSkill] = useState(false);
+    const [phase, setPhase] = useState<'MCQ' | 'CODING' | 'RESULTS'>('MCQ');
+    const [codingScore, setCodingScore] = useState(0);
 
     // Hub & Pre-Flight Proctoring State
     const [searchQuery, setSearchQuery] = useState('');
@@ -252,8 +255,9 @@ export const SkillTest: React.FC = () => {
             }
         };
         const handleFullscreenChange = () => {
-            setIsFullscreen(!!document.fullscreenElement);
-            if (!document.fullscreenElement && !submitted && isStarted) {
+            const isFull = !!(document.fullscreenElement || (document as any).webkitFullscreenElement || (document as any).mozFullScreenElement || (document as any).msFullscreenElement);
+            setIsFullscreen(isFull);
+            if (!isFull && !submitted && isStarted) {
                 showViolation('Fullscreen mode exited! Fullscreen is required.');
             }
         };
@@ -261,6 +265,9 @@ export const SkillTest: React.FC = () => {
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('blur', handleBlur);
         document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+        document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+        document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
         return () => {
             lockdownRef.current?.stop();
@@ -268,15 +275,30 @@ export const SkillTest: React.FC = () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('blur', handleBlur);
             document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
         };
     }, [showViolation, submitted, isStarted, sessionId]);
 
-    const enterFullscreen = () => {
-        const elem = document.documentElement;
-        if (elem.requestFullscreen) {
-            elem.requestFullscreen().catch(err => {
-                console.error(`Error attempting to enable full-screen mode: ${err.message}`);
-            });
+    const enterFullscreen = async () => {
+        try {
+            const elem = document.documentElement as any;
+            const requestFS = elem.requestFullscreen || elem.webkitRequestFullscreen || elem.mozRequestFullScreen || elem.msRequestFullscreen;
+            if (requestFS) {
+                await requestFS.call(elem);
+                const isFull = !!(document.fullscreenElement || (document as any).webkitFullscreenElement || (document as any).mozFullScreenElement || (document as any).msFullscreenElement);
+                if (isFull) setIsFullscreen(true);
+            } else {
+                // Browser doesn't support fullscreen API
+                setIsFullscreen(true); 
+            }
+        } catch (err: any) {
+            console.error(`Error attempting to enable full-screen mode: ${err?.message}`);
+            // If it fails (e.g. already in F11, or browser blocks it), we might want to still let them proceed
+            // to avoid blocking them permanently.
+            alert("Could not enter fullscreen. Please maximize your window to continue.");
+            setIsFullscreen(true);
         }
     };
 
@@ -667,11 +689,8 @@ export const SkillTest: React.FC = () => {
         try {
             let fetchedQuestions: any[] | null = null;
             const endpoints = [
-                'http://localhost:5000/api/test/generate',
                 'http://127.0.0.1:8003/api/generate-test',
                 'http://localhost:8003/api/generate-test',
-                'http://127.0.0.1:8000/api/generate-test',
-                'http://localhost:8000/api/generate-test'
             ];
 
             for (const url of endpoints) {
@@ -725,6 +744,19 @@ export const SkillTest: React.FC = () => {
     const handleSubmit = async () => {
         if (timerRef.current) clearInterval(timerRef.current);
 
+        let correct = 0;
+        questions.forEach((q, i) => { if (selectedAnswers[i] === q.correct_answer) correct++; });
+        setScore(correct);
+
+        const codingTopics = ['python', 'javascript', 'java', 'c++', 'react.js', 'node.js', 'typescript', 'sql'];
+        if (codingTopics.includes(topic.toLowerCase()) && !disqualified) {
+            setPhase('CODING');
+        } else {
+            finalizeTest(correct, 0);
+        }
+    };
+
+    const finalizeTest = async (mcqCorrect: number, codingFinalScore: number) => {
         // Exit fullscreen on submit
         if (document.fullscreenElement) {
             document.exitFullscreen().catch(err => console.error('Error exiting fullscreen:', err));
@@ -736,17 +768,18 @@ export const SkillTest: React.FC = () => {
         params.set('submitted', 'true');
         navigate(`${window.location.pathname}?${params.toString()}`, { replace: true });
 
-        let correct = 0;
-        questions.forEach((q, i) => { if (selectedAnswers[i] === q.correct_answer) correct++; });
-        const pct = correct / questions.length;
-        setScore(correct); setSubmitted(true);
+        setSubmitted(true);
+        setPhase('RESULTS');
 
-        if (pct >= PASS_THRESHOLD && !disqualified) {
+        const mcqPct = mcqCorrect / questions.length;
+        const totalPct = codingFinalScore > 0 ? (mcqPct * 0.5 + (codingFinalScore / 100) * 0.5) : mcqPct;
+
+        if (totalPct >= PASS_THRESHOLD && !disqualified) {
             setAwardingSkill(true);
             try {
                 if (user?.id) {
                     await update(ref(rtdb, `users/${user.id}`), {
-                        [`awardedSkills/${topic}`]: { awarded: true, score: correct, total: questions.length, date: new Date().toISOString() }
+                        [`awardedSkills/${topic}`]: { awarded: true, score: Math.round(totalPct * 100), total: 100, date: new Date().toISOString() }
                     });
                 }
                 setSkillAwarded(true);
@@ -754,6 +787,11 @@ export const SkillTest: React.FC = () => {
             catch (e) { console.error('Failed to award skill', e); }
             finally { setAwardingSkill(false); }
         }
+    };
+
+    const handleCodingComplete = (cScore: number) => {
+        setCodingScore(cScore);
+        finalizeTest(score, cScore);
     };
 
     const answeredAll = Object.keys(selectedAnswers).length === questions.length;
@@ -1152,7 +1190,8 @@ export const SkillTest: React.FC = () => {
                             <motion.div className={`h-full rounded-full ${passed ? 'bg-brand' : 'bg-danger'}`}
                                 initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 1, delay: 0.4 }} />
                         </div>
-                        <p className="text-muted text-sm mb-2">{score} / {questions.length} correct answers</p>
+                        <p className="text-muted text-sm mb-2">{score} / {questions.length} correct MCQ answers</p>
+                        {codingScore > 0 && <p className="text-muted text-sm mb-2">Coding Score: {Math.round(codingScore)}%</p>}
                         {violations > 0 && <p className="text-danger text-xs mb-4">⚠️ {violations} security violation{violations > 1 ? 's' : ''} recorded</p>}
                         <AnimatePresence>
                             {passed && (awardingSkill ? (
@@ -1231,6 +1270,16 @@ export const SkillTest: React.FC = () => {
                 <button onClick={() => fetchQuestionsForTopic(topic)} className="btn btn-primary">
                     <RotateCcw size={16} /> Load Questions
                 </button>
+            </div>
+        );
+    }
+
+    if (phase === 'CODING' && !submitted && !disqualified) {
+        return (
+            <div className="min-h-full py-8">
+                <Watermark text={`G2G • ${username}`} />
+                <CameraFeed visible={true} />
+                <CodingChallenge topic={topic} onComplete={handleCodingComplete} />
             </div>
         );
     }
