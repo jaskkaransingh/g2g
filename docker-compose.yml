@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    environment:
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL:-http://localhost:5000/api}
+      - VITE_ATS_SERVICE_URL=${VITE_ATS_SERVICE_URL:-http://localhost:8000}
+      - VITE_VAPI_SERVER_URL=${VITE_VAPI_SERVER_URL:-http://localhost:3000}
+      - VITE_ROADMAP_API_URL=${VITE_ROADMAP_API_URL:-http://localhost:8003}
+    depends_on:
+      - ats_service
+      - job_scraper
+      - project_builder
+      - roadmap_generator
+
+  ats_service:
+    build:
+      context: ./ats_service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+
+  job_scraper:
+    build:
+      context: ./job_scraper
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+
+  project_builder:
+    build:
+      context: ./project_builder
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+
+  roadmap_generator:
+    build:
+      context: ./roadmap_generator
+      dockerfile: Dockerfile
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env

@@ -12,8 +12,8 @@ const PISTON_LANGS: Record<string, { language: string; version: string; monaco: 
     javascript_sql: { language: 'javascript', version: '18.15.0', monaco: 'sql', ext: 'sql', label: 'SQL (JS sim.)' },
 };
 
-const LOCAL_EXEC_URL = 'http://localhost:8000/api/run-code';
-
+const atsUrl = import.meta.env.VITE_ATS_SERVICE_URL || 'http://localhost:8000';
+const LOCAL_EXEC_URL = `${atsUrl}/api/run-code`;
 // ─── Test Case Types ──────────────────────────────────────────────────────────
 export interface TestCase {
     label: string;
@@ -328,7 +328,7 @@ export const CodingChallenge: React.FC<CodingChallengeProps> = ({ topic, onCompl
                     </div>
 
                     {/* Output */}
-                    <div className={`panel flex-1 p-4 flex flex-col border ${borderColor} overflow-hidden`}>
+                    <div className={`panel flex-shrink-0 min-h-[250px] p-4 flex flex-col border ${borderColor} overflow-hidden`}>
                         <div className="flex items-center gap-2 mb-2">
                             <h3 className="text-xs font-bold text-faint uppercase">Output</h3>
                             {runStatus === 'success' && <CheckCircle2 size={13} className="text-positive" />}

@@ -688,9 +688,10 @@ export const SkillTest: React.FC = () => {
         setViolations(0); setDisqualified(false); setTabViolation(false);
         try {
             let fetchedQuestions: any[] | null = null;
+            const roadmapApiUrl = import.meta.env.VITE_ROADMAP_API_URL || 'http://localhost:8003';
             const endpoints = [
-                'http://127.0.0.1:8003/api/generate-test',
-                'http://localhost:8003/api/generate-test',
+                `${roadmapApiUrl}/api/generate-test`,
+                'http://127.0.0.1:8003/api/generate-test'
             ];
 
             for (const url of endpoints) {

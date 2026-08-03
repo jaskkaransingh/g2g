@@ -209,7 +209,7 @@ export const InterviewPrep: React.FC = () => {
     const [loadingHistory, setLoadingHistory] = useState(false);
 
     // VAPI External Server URL (Next.js server runs on port 3000)
-    const VAPI_SERVER_URL = 'http://localhost:3000';
+    const VAPI_SERVER_URL = import.meta.env.VITE_VAPI_SERVER_URL || 'http://localhost:3000';
     const [iframeLoaded, setIframeLoaded] = useState(false);
 
     const recognitionRef = useRef<any>(null);
@@ -488,7 +488,7 @@ export const InterviewPrep: React.FC = () => {
                         </button>
                         <button
                             onClick={() => {
-                                window.open('http://localhost:3000', '_blank');
+                                window.open(VAPI_SERVER_URL, '_blank');
                             }}
                             className="btn btn-secondary text-xs py-2.5 px-3.5"
                             title="Open Next.js Interview App in New Tab (Port 3000)"
@@ -652,7 +652,7 @@ export const InterviewPrep: React.FC = () => {
 
                                 {studioMode === 'vapi' && (
                                     <button
-                                        onClick={() => window.open('http://localhost:3000', '_blank')}
+                                        onClick={() => window.open(VAPI_SERVER_URL, '_blank')}
                                         className="btn btn-secondary"
                                     >
                                         <ExternalLink size={14} /> Open Fullscreen Tab
@@ -679,8 +679,8 @@ export const InterviewPrep: React.FC = () => {
                                     <div className="absolute inset-0 flex items-center justify-center bg-[#0E121A] z-10">
                                         <div className="flex flex-col items-center gap-4">
                                             <Loader2 size={36} className="animate-spin text-brand-3" />
-                                            <p className="text-sm font-semibold text-fg">Connecting to VAPI Interview App on Port 3000...</p>
-                                            <p className="text-xs text-faint">Ensure your Next.js interview app is running on http://localhost:3000</p>
+                                            <p className="text-sm font-semibold text-fg">Connecting to VAPI Interview App...</p>
+                                            <p className="text-xs text-faint">Ensure your Next.js interview app is running on {VAPI_SERVER_URL}</p>
                                         </div>
                                     </div>
                                 )}
